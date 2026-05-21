@@ -1,0 +1,18 @@
+{
+  "eventGroups": [
+    { "key": "main",       "label": "Game Events",      "events": ["start", "win", "lose", "click"] },
+    { "key": "background", "label": "Background Audio", "events": ["bg-music", "bg-sfx"] }
+  ],
+  "cueDescriptions": {
+    "start":    "Game starts",
+    "win":      "Player wins",
+    "lose":     "Player loses",
+    "click":    "Any button pressed",
+    "bg-music": "Looping music bed",
+    "bg-sfx":   "Looping ambient SFX"
+  },
+  "behaviors": {
+    "bg-music": { "loop": true, "duck": true },
+    "bg-sfx":   { "loop": true, "duck": true }
+  }
+}

@@ -1,0 +1,2136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sound Manager</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:      #0a0a1a;
+      --panel:   #0f0f2a;
+      --card:    #181830;
+      --border:  #2a2a50;
+      --gold:    #d4a017;
+      --gold-lt: #f0c040;
+      --text:    #ccd;
+      --muted:   #667;
+      --green:   #3d9;
+      --red:     #e44;
+      --blue-lt: #6af;
+      --purple:  #b8f;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: Arial, sans-serif;
+      font-size: 13px;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header {
+      background: #050518;
+      border-bottom: 2px solid var(--gold);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+    header h1 {
+      font-family: 'Arial Black', Arial, sans-serif;
+      font-size: 1rem;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+    #save-status {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-left: auto;
+      transition: color 0.3s;
+    }
+    #save-status.saving { color: var(--gold-lt); }
+    #save-status.saved  { color: var(--green); }
+    #save-status.error  { color: var(--red); }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── Left panel ── */
+    #left-panel {
+      border-right: 2px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Generate section ── */
+    #gen-section {
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    #gen-toggle {
+      width: 100%;
+      background: #0c0c22;
+      border: none;
+      color: var(--gold-lt);
+      font-family: 'Arial Black', Arial, sans-serif;
+      font-size: 0.7rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      padding: 10px 16px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: background 0.15s;
+    }
+    #gen-toggle:hover { background: #10103a; }
+    #gen-arrow { transition: transform 0.2s; }
+    #gen-arrow.open { transform: rotate(90deg); }
+
+    #gen-form {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: #0c0c22;
+    }
+    #gen-form.hidden { display: none; }
+    .hidden { display: none; }
+
+    .tab-row {
+      display: flex;
+      gap: 6px;
+    }
+    .tab-btn {
+      flex: 1;
+      background: #181830;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-family: 'Arial Black', Arial, sans-serif;
+      font-size: 0.65rem;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      padding: 6px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn.active { background: #1a1a50; border-color: var(--gold); color: var(--gold-lt); }
+
+    .form-row { display: flex; flex-direction: column; gap: 4px; }
+    .form-label {
+      font-size: 0.68rem;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .form-input, .form-textarea {
+      background: #181830;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+      font-family: Arial, sans-serif;
+      font-size: 0.82rem;
+      padding: 7px 10px;
+      width: 100%;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .form-input:focus, .form-textarea:focus { border-color: #556; }
+    .form-textarea { resize: vertical; min-height: 56px; }
+
+    .form-row-inline { display: flex; gap: 10px; align-items: flex-end; }
+    .form-row-inline .form-row { flex: 1; }
+
+    #gen-name-row { display: flex; gap: 6px; align-items: flex-end; }
+    #gen-name-row .form-row { flex: 1; }
+
+    #gen-btn {
+      background: #1a1a50;
+      border: 1px solid var(--gold);
+      color: var(--gold-lt);
+      font-family: 'Arial Black', Arial, sans-serif;
+      font-size: 0.7rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      padding: 8px 14px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.15s;
+      white-space: nowrap;
+    }
+    #gen-btn:hover:not(:disabled) { background: #252560; }
+    #gen-btn:disabled { opacity: 0.45; cursor: default; }
+
+    /* ── Pending items ── */
+    #pending-section {
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    #pending-section:empty { display: none; }
+    .pending-header {
+      padding: 7px 16px;
+      font-size: 0.65rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--green);
+      background: #0a1a0a;
+      position: sticky;
+      top: 0;
+    }
+
+    .pending-card {
+      background: #0d1a0d;
+      border-bottom: 1px solid #1a2a1a;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .pending-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pending-key {
+      font-weight: bold;
+      font-size: 0.82rem;
+      color: var(--green);
+      flex: 1;
+    }
+    .pending-detail {
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+    .pending-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .pend-btn {
+      background: #181830;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.7rem;
+      padding: 4px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .pend-btn:hover { color: #fff; border-color: #778; }
+    .pend-btn.play { border-color: #224; }
+    .pend-btn.play:hover, .pend-btn.play.playing { color: var(--green); border-color: var(--green); }
+    .pend-btn.discard:hover { color: var(--red); border-color: var(--red); }
+    .pend-btn.keep:hover { color: var(--green); border-color: var(--green); }
+
+    .pend-apply {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+      margin-left: auto;
+    }
+    .pend-select {
+      background: #181830;
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.72rem;
+      padding: 4px 6px;
+      border-radius: 4px;
+      outline: none;
+    }
+    .pend-add-btn {
+      background: #1a2a1a;
+      border: 1px solid #3a5a3a;
+      color: #6c6;
+      font-size: 0.7rem;
+      padding: 4px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .pend-add-btn:hover { background: #223322; border-color: var(--green); color: var(--green); }
+
+    /* ── Candidates list ── */
+    .panel-header {
+      padding: 10px 16px;
+      font-size: 0.65rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    #delete-unused-btn {
+      font-size: 0.62rem; letter-spacing: 0; text-transform: none;
+      background: none; border: 1px solid #3a1a1a; color: #664;
+      border-radius: 4px; padding: 2px 8px; cursor: pointer;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    #delete-unused-btn:hover { color: var(--red); border-color: var(--red); }
+    #candidates-list {
+      overflow-y: auto;
+      flex: 1;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .candidate-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      cursor: grab;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: border-color 0.15s, background 0.15s;
+      user-select: none;
+    }
+    .candidate-card:hover { border-color: #445; background: #1c1c38; }
+    .candidate-card.dragging { opacity: 0.4; }
+    .candidate-card.in-pool { opacity: 0.5; }
+
+    .card-info { flex: 1; min-width: 0; }
+    .card-key {
+      font-weight: bold;
+      font-size: 0.8rem;
+      color: #dde;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card-detail {
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-top: 1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card-type {
+      font-size: 0.6rem;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      padding: 2px 5px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+    .type-sfx      { background: #1a3a5a; color: var(--blue-lt); }
+    .type-tts      { background: #2a1a4a; color: var(--purple); }
+    .type-imported { background: #2a2a1a; color: #aa8; }
+
+    .level-row {
+      display: flex; align-items: center; gap: 5px; margin-top: 4px;
+    }
+    .level-bar-wrap {
+      flex: 1; height: 4px; background: #1a1a30; border-radius: 2px;
+      position: relative; overflow: visible;
+    }
+    .level-bar {
+      height: 100%; border-radius: 2px; width: 0%;
+      transition: width 0.4s ease, background-color 0.4s ease;
+    }
+    .level-peak {
+      position: absolute; top: -2px; width: 2px; height: 8px;
+      background: #fff; border-radius: 1px; opacity: 0.7;
+      transition: left 0.4s ease;
+    }
+    .level-label {
+      font-size: 0.58rem; color: var(--muted); min-width: 34px;
+      text-align: right; font-variant-numeric: tabular-nums;
+    }
+    .level-label.level-pending { color: #334; font-style: italic; }
+
+    .card-actions { display: flex; gap: 3px; flex-shrink: 0; }
+    .icon-btn {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 4px;
+      width: 24px;
+      height: 24px;
+      cursor: pointer;
+      font-size: 0.7rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .icon-btn:hover { color: #fff; border-color: #778; }
+    .icon-btn.playing { color: var(--green); border-color: var(--green); }
+    .icon-btn.del:hover { color: var(--red); border-color: var(--red); }
+    .icon-btn.del:disabled { color: #2a2a3a; border-color: #1a1a28; cursor: not-allowed; opacity: 0.4; }
+    .icon-btn.locate-btn:hover { color: var(--gold-lt); border-color: var(--gold); }
+    .icon-btn.locate-btn.not-used { color: var(--red); border-color: var(--red); }
+
+    .inline-edit {
+      background: transparent; border: none;
+      border-bottom: 1px dashed var(--gold);
+      color: inherit; font-family: inherit; font-size: inherit;
+      font-weight: inherit; letter-spacing: inherit; text-transform: inherit;
+      outline: none; padding: 0; min-width: 40px;
+    }
+
+    .group-header {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 14px 7px;
+      background: #070714;
+      border-bottom: 1px solid var(--border);
+      border-top: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 2;
+      margin-top: 6px;
+    }
+    .group-header:first-child { margin-top: 0; }
+    .group-toggle {
+      background: none; border: none; color: var(--muted);
+      cursor: pointer; font-size: 0.62rem; padding: 0; line-height: 1; flex-shrink: 0;
+    }
+    .group-toggle:hover { color: #aab; }
+    .group-label {
+      font-family: 'Arial Black', Arial, sans-serif;
+      font-size: 0.65rem; letter-spacing: 2px; text-transform: uppercase;
+      color: var(--muted); cursor: default; user-select: none;
+    }
+
+    .event-slot.drop-above { border-top: 2px solid var(--gold-lt); }
+    .event-slot.drop-below { border-bottom: 2px solid var(--gold-lt); }
+
+    .event-slot.highlighted {
+      border-color: var(--gold-lt) !important;
+      box-shadow: 0 0 10px rgba(240, 192, 64, 0.25);
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .group-body { display: flex; flex-direction: column; gap: 8px; padding: 8px 14px 12px; }
+    .group-body.drag-over-event { background: #0e0e1e; outline: 1px dashed #334; outline-offset: -4px; }
+    .group-header.drag-over-event { background: #0e0e2a; color: var(--gold-lt); }
+
+    .drag-handle {
+      cursor: grab; color: #334; font-size: 0.85rem; flex-shrink: 0;
+      padding: 0 4px 0 0; line-height: 1; user-select: none;
+    }
+    .drag-handle:hover { color: #667; }
+    .drag-handle:active { cursor: grabbing; }
+    .event-slot.event-dragging { opacity: 0.35; }
+
+    .add-group-bar {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .add-group-btn {
+      background: none; border: 1px dashed #334; color: #556;
+      border-radius: 4px; padding: 5px 14px; font-size: 0.7rem;
+      cursor: pointer; width: 100%; transition: color 0.15s, border-color 0.15s;
+    }
+    .add-group-btn:hover { color: #aab; border-color: #556; }
+    .group-del-btn { margin-left: auto; flex-shrink: 0; width: 20px; height: 20px; font-size: 0.65rem; }
+
+    .section-divider {
+      font-size: 0.62rem; letter-spacing: 2px; text-transform: uppercase;
+      color: var(--muted); border-bottom: 1px solid #222244;
+      padding-bottom: 4px; margin: 4px 0 2px;
+    }
+    .section-note {
+      font-size: 0.65rem; color: #446; font-style: italic; margin-bottom: 4px;
+    }
+    .event-slot--looping {
+      border-color: #2a2a5a;
+      background: #0e0e20;
+    }
+    .event-slot--looping .slot-name { color: #88aaff; }
+    .event-slot--looping.drag-over  { border-color: #88aaff; background: #111128; }
+    .loop-badge {
+      font-size: 0.6rem; background: #1a1a40; border: 1px solid #334488;
+      color: #88aaff; border-radius: 3px; padding: 1px 5px; margin-left: 2px;
+      flex-shrink: 0;
+    }
+
+    /* ── Events panel ── */
+    #events-panel {
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .event-slot {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 13px;
+      transition: border-color 0.15s;
+    }
+    .event-slot.drag-over { border-color: var(--gold); background: #141428; }
+
+    .slot-header { display: flex; align-items: center; gap: 10px; margin-bottom: 7px; flex-wrap: wrap; }
+    .slot-name {
+      font-family: 'Arial Black', Arial, sans-serif;
+      font-size: 0.72rem;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--gold-lt);
+    }
+    .slot-desc { font-size: 0.68rem; color: var(--muted); flex: 1; }
+    .slot-vol {
+      display: flex; align-items: center; gap: 5px; margin-left: auto;
+      font-size: 0.65rem; color: var(--muted); white-space: nowrap;
+    }
+    .slot-vol input[type=range] {
+      width: 72px; height: 3px; accent-color: var(--gold);
+      cursor: pointer; vertical-align: middle;
+    }
+    .slot-vol-val { min-width: 26px; text-align: right; color: var(--gold-lt); }
+
+    .slot-pool { display: flex; flex-wrap: wrap; gap: 5px; min-height: 30px; align-items: center; }
+    .slot-empty { font-size: 0.7rem; color: #334; font-style: italic; }
+
+    .pool-chip {
+      background: #1a1a38;
+      border: 1px solid #334;
+      border-radius: 4px;
+      padding: 5px 7px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.72rem;
+      color: #aab;
+      min-width: 130px;
+    }
+    .chip-main { display: flex; align-items: center; gap: 5px; }
+    .chip-gain-row { display: flex; align-items: center; gap: 4px; }
+    .chip-gain-label { font-size: 0.55rem; color: var(--muted); min-width: 22px; }
+    .chip-gain-slider { flex: 1; height: 2px; accent-color: #88f; cursor: pointer; min-width: 50px; }
+    .chip-gain-val { font-size: 0.58rem; color: #88f; min-width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+
+    .gain-row { display: flex; align-items: center; gap: 5px; margin-top: 3px; }
+    .gain-row-label { font-size: 0.6rem; color: var(--muted); min-width: 26px; }
+    .gain-slider { flex: 1; height: 3px; accent-color: #88f; cursor: pointer; }
+    .gain-val { font-size: 0.6rem; color: #88f; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+    .chip-play {
+      background: none; border: none; color: var(--muted);
+      cursor: pointer; font-size: 0.68rem; padding: 0; line-height: 1;
+    }
+    .chip-play:hover, .chip-play.playing { color: var(--green); }
+    .chip-remove {
+      background: none; border: none; color: #445;
+      cursor: pointer; font-size: 0.75rem; padding: 0; line-height: 1;
+    }
+    .chip-remove:hover { color: var(--red); }
+
+    /* ── Modals ── */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+      z-index: 100; display: flex; align-items: center; justify-content: center;
+      padding: 24px;
+    }
+    .modal-backdrop.hidden { display: none; }
+    .modal {
+      background: #0f0f2a; border: 1px solid var(--border);
+      border-radius: 10px; max-width: 640px; width: 100%;
+      max-height: 82vh; display: flex; flex-direction: column;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+    }
+    .modal-header {
+      display: flex; align-items: center; gap: 12px;
+      padding: 16px 20px 14px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .modal-title {
+      font-family: 'Arial Black', Arial, sans-serif;
+      font-size: 0.85rem; letter-spacing: 3px; text-transform: uppercase; color: var(--gold);
+      flex: 1;
+    }
+    .modal-close {
+      background: none; border: 1px solid var(--border); color: var(--muted);
+      border-radius: 4px; width: 26px; height: 26px; cursor: pointer;
+      font-size: 0.9rem; display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; transition: color 0.15s, border-color 0.15s;
+    }
+    .modal-close:hover { color: #fff; border-color: #778; }
+    .modal-body {
+      overflow-y: auto; padding: 20px 24px 24px;
+      font-size: 0.82rem; line-height: 1.6; color: var(--text);
+    }
+    .modal-body h3 {
+      font-family: 'Arial Black', Arial, sans-serif;
+      font-size: 0.65rem; letter-spacing: 2px; text-transform: uppercase;
+      color: var(--gold-lt); margin: 18px 0 6px;
+    }
+    .modal-body h3:first-child { margin-top: 0; }
+    .modal-body p { margin-bottom: 8px; color: #aab; }
+    .modal-body ul { margin: 0 0 8px 18px; }
+    .modal-body li { margin-bottom: 4px; color: #aab; }
+    .modal-body code {
+      background: #181830; border: 1px solid var(--border);
+      border-radius: 3px; padding: 1px 5px; font-size: 0.78rem; color: var(--blue-lt);
+    }
+    .modal-body a { color: var(--gold-lt); text-decoration: none; }
+    .modal-body a:hover { text-decoration: underline; }
+    .modal-body .mono {
+      font-family: monospace; background: #181830;
+      border: 1px solid var(--border); border-radius: 4px;
+      padding: 8px 12px; font-size: 0.75rem; color: #aab;
+      display: block; margin: 6px 0 10px;
+    }
+
+    .header-btn {
+      background: none; border: 1px solid var(--border); color: var(--muted);
+      border-radius: 4px; padding: 4px 12px; font-size: 0.7rem;
+      letter-spacing: 1px; cursor: pointer; transition: color 0.15s, border-color 0.15s;
+    }
+    .header-btn:hover { color: #fff; border-color: #778; }
+
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #2a2a50; border-radius: 3px; }
+
+    /* ── Cue tracks (Option B — collapsed badges) ── */
+    .slot-track-row {
+      display: flex; gap: 5px; flex-wrap: wrap; align-items: center; padding-top: 6px;
+    }
+    .track-badge {
+      background: #181838; border: 1px solid #334; border-radius: 4px;
+      color: var(--muted); font-size: 0.7rem; padding: 4px 10px;
+      cursor: pointer; transition: all 0.15s; user-select: none;
+    }
+    .track-badge:hover { color: #aab; border-color: #556; }
+    .track-badge.active { background: #1a1a50; border-color: var(--gold); color: var(--gold-lt); }
+    .track-add-btn {
+      background: none; border: 1px dashed #334; color: #445;
+      border-radius: 4px; font-size: 0.68rem; padding: 4px 10px; cursor: pointer;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .track-add-btn:hover { color: #aab; border-color: #556; }
+    .slot-track-expanded {
+      margin-top: 6px; padding: 6px 10px;
+      background: #0d0d1e; border: 1px solid #252545; border-radius: 5px;
+    }
+    .expanded-track-panel {
+      padding: 4px 0;
+    }
+    .expanded-track-panel + .expanded-track-panel {
+      margin-top: 4px; padding-top: 8px;
+      border-top: 1px solid #252545;
+    }
+    .expanded-track-panel.drag-over { background: #101028; border-radius: 4px; }
+    .expanded-track-header {
+      display: flex; align-items: center; gap: 8px; margin-bottom: 7px;
+    }
+    .expanded-track-label {
+      font-size: 0.62rem; letter-spacing: 2px; text-transform: uppercase;
+      color: var(--muted); flex: 1;
+    }
+
+    /* ── Toast ── */
+    #toast-container {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      display: flex; flex-direction: column; gap: 8px; align-items: center;
+      z-index: 200; pointer-events: none;
+    }
+    .toast {
+      background: #1a1a38; border: 1px solid var(--border);
+      color: var(--text); border-radius: 6px; padding: 8px 16px;
+      font-size: 0.78rem; display: flex; align-items: center; gap: 12px;
+      pointer-events: all; box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+      animation: toast-in 0.18s ease;
+    }
+    @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .toast-undo {
+      background: none; border: 1px solid #446; color: var(--gold-lt);
+      border-radius: 3px; padding: 2px 9px; font-size: 0.72rem; cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .toast-undo:hover { border-color: var(--gold); }
+
+    /* ── Cue preview button ── */
+    .cue-preview-btn {
+      flex-shrink: 0;
+      width: auto;
+      padding: 0 8px;
+      font-size: 0.78rem;
+      gap: 4px;
+      display: flex;
+      align-items: center;
+      white-space: nowrap;
+    }
+    .cue-preview-btn::before { content: '▶'; font-size: 0.65rem; }
+    .cue-preview-btn.playing::before { content: '■'; }
+    .cue-preview-btn.playing { color: var(--green); border-color: var(--green); }
+    .cue-preview-btn:disabled { opacity: 0.3; cursor: default; }
+
+    /* ── Behavior chips ── */
+    .slot-behaviors {
+      display: flex; gap: 5px; flex-wrap: wrap; align-items: center;
+      padding-top: 5px;
+    }
+    .behavior-chip {
+      background: none; border: 1px solid #1e1e38; border-radius: 4px;
+      color: #334; font-size: 0.67rem; padding: 3px 9px;
+      cursor: pointer; transition: all 0.15s; user-select: none;
+    }
+    .behavior-chip:hover { color: #778; border-color: #445; }
+    .behavior-chip.active { background: #111128; border-color: #3a3a6a; color: #99b; }
+
+    /* ── Candidate filter ── */
+    #candidate-filter {
+      background: #181830; border: 1px solid var(--border); border-radius: 4px;
+      color: var(--text); font-family: Arial, sans-serif; font-size: 0.75rem;
+      padding: 3px 8px; outline: none; width: 100px; transition: border-color 0.15s;
+    }
+    #candidate-filter:focus { border-color: #556; }
+    #candidate-filter::placeholder { color: #334; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Sound Manager</h1>
+  <a href="/" style="font-size:0.75rem;color:var(--muted);text-decoration:none;margin-left:12px;">← Game</a>
+  <span id="save-status"></span>
+  <button class="header-btn" id="about-btn">About</button>
+  <button class="header-btn" id="help-btn">Help</button>
+</header>
+
+<!-- Help modal -->
+<div class="modal-backdrop hidden" id="help-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">How to use the Sound Manager</span>
+      <button class="modal-close" data-close="help-modal">✕</button>
+    </div>
+    <div class="modal-body">
+      <h3>Generating sounds</h3>
+      <ul>
+        <li>Click <strong>Generate New Sound</strong> to expand the form.</li>
+        <li><strong>SFX</strong> — describe the sound in plain language: <em>"triumphant brass sting, game show correct answer"</em>. Set a duration and how many variants to generate at once.</li>
+        <li><strong>Voice (TTS)</strong> — type the words to speak. The Voice ID field accepts any ElevenLabs voice ID; it defaults to the host voice.</li>
+        <li>Hit <strong>Generate</strong>. Each clip appears in the <em>Just Generated</em> tray as it finishes. From there: <strong>▶ Play</strong> to audition, <strong>Keep</strong> to move it to candidates, <strong>Discard</strong> to delete, or assign it directly to an event via the dropdown.</li>
+        <li>Generated names are derived from your prompt or text — <em>"triumphant brass sting"</em> becomes <code>triumphant-brass-sting</code>. Duplicates get a number suffix.</li>
+      </ul>
+
+      <h3>Candidates list</h3>
+      <ul>
+        <li>The <strong>green/amber/red bar</strong> is a loudness meter: bar width = RMS level, tick = peak, dB number = level after your bank gain is applied.</li>
+        <li><strong>Bank gain slider</strong> (below the meter) — trims the clip globally everywhere it's used. ±12 dB. The meter updates live.</li>
+        <li><strong>Double-click</strong> a clip name to rename it inline. Press Enter to confirm, Escape to cancel.</li>
+        <li><strong>⊙</strong> — flashes gold on every event slot that currently uses this clip, and scrolls to the first one. Turns red if the clip isn't assigned anywhere.</li>
+        <li><strong>🗑</strong> — deletes the file from disk. Disabled while the clip is in any pool — remove it first.</li>
+        <li><strong>Drag</strong> any card into an event slot on the right to add it to that pool.</li>
+        <li><strong>Delete unused</strong> removes every candidate not in any active pool in one click.</li>
+      </ul>
+
+      <h3>Event groups</h3>
+      <ul>
+        <li>Groups are <strong>visual organisation only</strong> — which group an event lives in has no effect on the game.</li>
+        <li>Click <strong>▼ / ▶</strong> on a group header to collapse or expand it.</li>
+        <li><strong>Double-click</strong> a group name, event name, or event description to rename it. Changes save automatically.</li>
+        <li>Grab the <strong>⠿ handle</strong> on any event slot to drag it — drop onto a slot to insert above/below, or onto a group header to append. Works across groups too.</li>
+        <li><strong>+ New Group</strong> at the top of the panel creates an empty group and opens it for renaming immediately.</li>
+        <li>The <strong>✕</strong> on a group header deletes it — only enabled when the group is empty.</li>
+      </ul>
+
+      <h3>Event slots &amp; pool chips</h3>
+      <ul>
+        <li>Each cue can have multiple <strong>tracks</strong> — parallel audio lanes that all fire at the same time. Click a track badge to expand its pool and manage clips.</li>
+        <li><strong>▶ Cue</strong> button (in the slot header) — previews the whole cue exactly as the game will play it: picks one random clip from each track and plays all simultaneously at the configured volumes.</li>
+        <li>Drop a candidate card onto an expanded track panel to add it to that track's pool. Use <strong>✕</strong> on a chip to remove it (file stays in candidates).</li>
+        <li>Each pool chip has a <strong>chip gain slider</strong> (±12 dB) — an extra trim for that specific assignment, on top of the bank gain.</li>
+        <li>Chip <strong>▶</strong> previews a single clip at the full combined volume: <em>event vol × bank gain × chip gain</em>.</li>
+        <li>The <strong>vol</strong> slider on each cue sets the overall loudness for all tracks and clips.</li>
+      </ul>
+
+      <h3>Volume — three levels</h3>
+      <ul>
+        <li><strong>Event vol</strong> — master for the whole pool.</li>
+        <li><strong>Bank gain</strong> — clip-level trim, applies everywhere that clip is used.</li>
+        <li><strong>Chip gain</strong> — per-assignment trim, only for that event.</li>
+        <li>Final playback = <em>event vol × bank gain × chip gain</em>, clamped to 100%.</li>
+      </ul>
+
+      <h3>Auto-save</h3>
+      <p>All changes save automatically 600 ms after the last edit. Watch for <em>Saved</em> in the top-right corner.</p>
+    </div>
+  </div>
+</div>
+
+<!-- About modal -->
+<div class="modal-backdrop hidden" id="about-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">About</span>
+      <button class="modal-close" data-close="about-modal">✕</button>
+    </div>
+    <div class="modal-body">
+      <h3>AI Jeopardy — Sound Manager</h3>
+      <p>A browser-based tool for managing the sound effects and voice clips used in <strong>AI Jeopardy</strong> — a fully AI-generated trivia game where you compete against AI contestants with distinct personalities and playstyles.</p>
+      <p>The Sound Manager lets you generate, audition, organise, and assign sounds without touching any code or config files. Every change saves automatically and takes effect the next time the game loads.</p>
+
+      <h3>What the sounds do</h3>
+      <p>Every game event — correct answers, wrong answers, buzzing in, Daily Double reveals, round transitions, background music — can have a pool of audio clips assigned to it. The game picks one at random each time the event fires, so things never sound identical twice.</p>
+      <p>Clips are generated using <strong>ElevenLabs</strong>: either as sound effects from a text description or as spoken lines using TTS with the host voice.</p>
+
+      <h3>GitHub</h3>
+      <a class="mono" href="https://github.com/mhughes72/fungame04" target="_blank">https://github.com/mhughes72/fungame04</a>
+
+      <h3>Tech stack</h3>
+      <ul>
+        <li><strong>Game backend</strong> — Node.js + Express</li>
+        <li><strong>AI (game)</strong> — OpenAI GPT-4o, o4-mini, GPT-4o-mini, DALL-E 3</li>
+        <li><strong>Sound generation</strong> — ElevenLabs TTS + Sound Generation API</li>
+        <li><strong>Speech recognition</strong> — Web Speech API (Chrome / Safari)</li>
+        <li><strong>Frontend</strong> — Vanilla JS, no framework, no build step</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="layout">
+
+  <!-- ── Left panel ── -->
+  <div id="left-panel">
+
+    <!-- Generate section -->
+    <div id="gen-section">
+      <button id="gen-toggle">
+        <span id="gen-arrow">▶</span> Generate New Sound
+      </button>
+      <div id="gen-form" class="hidden">
+        <div class="tab-row">
+          <button class="tab-btn active" data-tab="sfx">SFX</button>
+          <button class="tab-btn" data-tab="tts">Voice (TTS)</button>
+        </div>
+
+        <div id="sfx-fields">
+          <div class="form-row">
+            <label class="form-label">Prompt</label>
+            <textarea id="sfx-prompt" class="form-textarea" placeholder="e.g. triumphant game show ding, correct answer, brass hit"></textarea>
+          </div>
+          <div class="form-row-inline">
+            <div class="form-row">
+              <label class="form-label">Duration (sec)</label>
+              <input id="sfx-duration" class="form-input" type="number" value="2" min="1" max="10" step="0.5">
+            </div>
+            <div class="form-row">
+              <label class="form-label">Variants</label>
+              <input id="sfx-variants" class="form-input" type="number" value="1" min="1" max="5">
+            </div>
+          </div>
+        </div>
+
+        <div id="tts-fields" class="hidden">
+          <div class="form-row">
+            <label class="form-label">Text</label>
+            <input id="tts-text" class="form-input" type="text" placeholder='e.g. "That is correct!"'>
+          </div>
+          <div class="form-row">
+            <label class="form-label">Voice ID <span style="color:var(--muted);font-weight:normal;font-size:0.7rem">(ElevenLabs)</span></label>
+            <input id="tts-voice" class="form-input" type="text" value="lQgMO4VKveoqHDCZMAr1" placeholder="ElevenLabs voice ID">
+          </div>
+          <div class="form-row">
+            <label class="form-label">Variants</label>
+            <input id="tts-variants" class="form-input" type="number" value="1" min="1" max="5">
+          </div>
+        </div>
+
+        <div id="gen-name-row">
+          <button id="gen-btn" disabled>Generate</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pending (just generated) -->
+    <div id="pending-section"></div>
+
+    <!-- All candidates -->
+    <div class="panel-header">
+      Candidates — drag to assign
+      <input id="candidate-filter" type="search" placeholder="filter…" spellcheck="false">
+      <button id="delete-unused-btn" title="Delete all candidates not assigned to any event">Delete unused</button>
+    </div>
+    <div id="candidates-list"></div>
+
+  </div>
+
+  <!-- ── Events panel ── -->
+  <div id="events-panel"></div>
+
+</div>
+<div id="toast-container"></div>
+
+<script>
+const SM_API = window.__SM_API || '/api/sounds';
+
+function getAllCueKeys() {
+  return (manifest.eventGroups ?? []).flatMap(g => g.events);
+}
+// Legacy alias used by some internal helpers
+const getAllEventKeys = getAllCueKeys;
+
+const dbToLinear = db  => Math.pow(10, db / 20);
+const linearToDb = lin => 20 * Math.log10(Math.max(lin, 0.001));
+const fmtDb      = db  => (db >= 0 ? '+' : '') + db.toFixed(1) + ' dB';
+
+let manifest  = { candidates: {}, active: {} };
+let saveTimer = null;
+let currentAudio = null;
+let currentBtn   = null;
+let activeTab    = 'sfx';
+let pendingKeys        = []; // keys generated this session, not yet dismissed
+let candidateFilter    = '';
+const collapsedGroups  = new Set(JSON.parse(localStorage.getItem('collapsedGroups') || '[]'));
+const pendingDeletes   = new Map(); // key → { timer, snapshot } — awaiting undo window
+const expandedTrackState = new Map(); // cueKey → trackId currently expanded (persists across renders)
+const cuePreviewState    = new Map(); // cueKey → { btn, audios[] } — actively previewing
+
+// ── Loudness analysis ─────────────────────────────────────────────────────────
+
+const loudnessCache = {}; // key → { rms, peak } | null
+let sharedAudioCtx  = null;
+
+function getAudioCtx() {
+  if (!sharedAudioCtx || sharedAudioCtx.state === 'closed')
+    sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return sharedAudioCtx;
+}
+
+async function analyzeLoudness(key) {
+  if (key in loudnessCache) return loudnessCache[key];
+  loudnessCache[key] = null;
+  try {
+    const res = await fetch(`/sounds/candidates/${key}.mp3`);
+    if (!res.ok) return null;
+    const decoded = await getAudioCtx().decodeAudioData(await res.arrayBuffer());
+    let sumSq = 0, count = 0, peak = 0;
+    for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
+      const data = decoded.getChannelData(ch);
+      for (let i = 0; i < data.length; i++) {
+        const s = Math.abs(data[i]);
+        if (s > peak) peak = s;
+        sumSq += s * s;
+        count++;
+      }
+    }
+    loudnessCache[key] = { rms: Math.sqrt(sumSq / count), peak };
+  } catch { loudnessCache[key] = null; }
+  return loudnessCache[key];
+}
+
+function applyLevelMeter(card, key) {
+  analyzeLoudness(key).then(result => {
+    const label = card.querySelector('.level-label');
+    const bar   = card.querySelector('.level-bar');
+    const tick  = card.querySelector('.level-peak');
+    if (!label) return;
+    if (!result) { label.textContent = '—'; label.classList.remove('level-pending'); return; }
+
+    const gainLinear = manifest.candidates?.[key]?.gain ?? 1.0;
+    const gainDb     = linearToDb(gainLinear);
+    const { rms, peak } = result;
+    const rmsDb  = Math.max(-40, Math.min(0, 20 * Math.log10(Math.max(rms,  1e-6)) + gainDb));
+    const peakDb = Math.max(-40, Math.min(0, 20 * Math.log10(Math.max(peak, 1e-6)) + gainDb));
+    const rmsPct  = ((rmsDb  + 40) / 40) * 100;
+    const peakPct = ((peakDb + 40) / 40) * 100;
+
+    const color = rmsPct < 40 ? '#4a9' : rmsPct < 70 ? '#ca6' : '#e55';
+    bar.style.width           = rmsPct + '%';
+    bar.style.backgroundColor = color;
+    tick.style.display        = 'block';
+    tick.style.left           = peakPct + '%';
+    label.textContent         = rmsDb.toFixed(0) + ' dB';
+    label.classList.remove('level-pending');
+    label.style.color         = color;
+  });
+}
+
+const saveStatus     = document.getElementById('save-status');
+const candidatesList = document.getElementById('candidates-list');
+const eventsPanel    = document.getElementById('events-panel');
+const pendingSection = document.getElementById('pending-section');
+
+// ── Manifest API ──────────────────────────────────────────────────────────────
+
+// Migrate old manifest.active (array of keys) → manifest.cues (array of track objects)
+// Also migrates chipGains: { cue: { key: gain } } → { cue: { trackId: { key: gain } } }
+function migrateLegacyManifest() {
+  if (manifest.active && !manifest.cues) {
+    manifest.cues = {};
+    for (const [cueKey, pool] of Object.entries(manifest.active)) {
+      const keys = Array.isArray(pool) ? pool : (pool ? [pool] : []);
+      manifest.cues[cueKey] = [{ id: 't1', name: 'Track 1', pool: keys }];
+    }
+    delete manifest.active;
+    if (manifest.chipGains) {
+      const migrated = {};
+      for (const [cueKey, gains] of Object.entries(manifest.chipGains)) {
+        const vals = Object.values(gains);
+        migrated[cueKey] = (vals.length && typeof vals[0] === 'object')
+          ? gains            // already new format
+          : { t1: gains };   // wrap under first track id
+      }
+      manifest.chipGains = migrated;
+    }
+    scheduleSave();
+  }
+  if (!manifest.cues) manifest.cues = {};
+}
+
+async function loadManifest() {
+  const res = await fetch(`${SM_API}/manifest`);
+  manifest  = await res.json();
+  if (!manifest.volumes)    manifest.volumes    = {};
+  if (!manifest.labels)     manifest.labels     = {};
+  if (!manifest.chipGains)  manifest.chipGains  = {};
+  migrateLegacyManifest();
+  let dirty = false;
+  for (const key of getAllCueKeys()) {
+    if (!(key in manifest.volumes)) { manifest.volumes[key] = 1.0; dirty = true; }
+  }
+  if (dirty) scheduleSave();
+}
+
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  setStatus('saving', 'Saving…');
+  saveTimer = setTimeout(doSave, 600);
+}
+
+async function doSave() {
+  try {
+    await fetch(`${SM_API}/manifest`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(manifest),
+    });
+    setStatus('saved', 'Saved');
+    setTimeout(() => setStatus('', ''), 2000);
+  } catch { setStatus('error', 'Save failed'); }
+}
+
+function setStatus(cls, txt) {
+  saveStatus.className = cls;
+  saveStatus.textContent = txt;
+}
+
+function showToast(msg, undoFn = null, duration = 5000) {
+  const container = document.getElementById('toast-container');
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  const span = document.createElement('span');
+  span.textContent = msg;
+  toast.appendChild(span);
+  if (undoFn) {
+    const btn = document.createElement('button');
+    btn.className = 'toast-undo';
+    btn.textContent = 'Undo';
+    btn.addEventListener('click', () => { undoFn(); toast.remove(); });
+    toast.appendChild(btn);
+  }
+  container.appendChild(toast);
+  setTimeout(() => toast.remove(), duration);
+}
+
+// ── Audio ─────────────────────────────────────────────────────────────────────
+
+function stopAllCuePreviews() {
+  for (const [, state] of cuePreviewState) {
+    state.audios.forEach(a => a.pause());
+    state.btn.classList.remove('playing');
+  }
+  cuePreviewState.clear();
+}
+
+function playCandidate(key, btn, eventVol = 1.0, chipGain = 1.0) {
+  stopAllCuePreviews();
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio = null;
+    if (currentBtn) { currentBtn.textContent = '▶'; currentBtn.classList.remove('playing'); }
+    if (currentBtn === btn) { currentBtn = null; return; }
+  }
+  const candidateGain = manifest.candidates?.[key]?.gain ?? 1.0;
+  const audio = new Audio(`/sounds/candidates/${key}.mp3`);
+  audio.volume = Math.min(1, eventVol * candidateGain * chipGain);
+  audio.play().catch(() => {});
+  audio.onended = () => {
+    btn.textContent = '▶'; btn.classList.remove('playing');
+    currentAudio = null; currentBtn = null;
+  };
+  currentAudio = audio; currentBtn = btn;
+  btn.textContent = '■'; btn.classList.add('playing');
+}
+
+function previewCue(cueKey, btn) {
+  // Stop solo clip playback
+  if (currentAudio) {
+    currentAudio.pause(); currentAudio = null;
+    if (currentBtn) { currentBtn.textContent = '▶'; currentBtn.classList.remove('playing'); currentBtn = null; }
+  }
+
+  // Toggle off if already previewing this cue
+  const existing = cuePreviewState.get(cueKey);
+  if (existing) {
+    existing.audios.forEach(a => a.pause());
+    cuePreviewState.delete(cueKey);
+    btn.classList.remove('playing');
+    return;
+  }
+
+  // Stop any other cue previews
+  stopAllCuePreviews();
+
+  // Build one Audio per track, picking a random clip from each pool
+  const tracks   = manifest.cues[cueKey] ?? [];
+  const eventVol = manifest.volumes?.[cueKey] ?? 1.0;
+  const audios   = [];
+
+  for (const track of tracks) {
+    if (!track.pool.length) continue;
+    const key      = track.pool[Math.floor(Math.random() * track.pool.length)];
+    const bankGain = manifest.candidates?.[key]?.gain ?? 1.0;
+    const chipGain = manifest.chipGains?.[cueKey]?.[track.id]?.[key] ?? 1.0;
+    const audio    = new Audio(`/sounds/candidates/${key}.mp3`);
+    audio.volume   = Math.min(1, eventVol * bankGain * chipGain);
+    audio.play().catch(() => {});
+    audios.push(audio);
+  }
+
+  if (!audios.length) return; // all tracks empty — nothing to do
+
+  cuePreviewState.set(cueKey, { btn, audios });
+  btn.classList.add('playing');
+
+  // Reset when every audio has finished
+  let endedCount = 0;
+  const onEnd = () => {
+    endedCount++;
+    if (endedCount === audios.length) {
+      cuePreviewState.delete(cueKey);
+      btn.classList.remove('playing');
+    }
+  };
+  audios.forEach(a => a.addEventListener('ended', onEnd));
+}
+
+// ── Pool / track helpers ──────────────────────────────────────────────────────
+
+function inAnyPool(key) {
+  return Object.values(manifest.cues ?? {}).some(tracks =>
+    Array.isArray(tracks) && tracks.some(t => Array.isArray(t.pool) && t.pool.includes(key))
+  );
+}
+
+function addTrackToCue(cueKey) {
+  if (!manifest.cues[cueKey]) manifest.cues[cueKey] = [];
+  const ids = manifest.cues[cueKey].map(t => t.id);
+  let n = 1;
+  while (ids.includes(`t${n}`)) n++;
+  const track = { id: `t${n}`, name: `Track ${n}`, pool: [] };
+  manifest.cues[cueKey].push(track);
+  scheduleSave();
+  return track;
+}
+
+function removeTrackFromCue(cueKey, trackId) {
+  if (!manifest.cues[cueKey]) return;
+  manifest.cues[cueKey] = manifest.cues[cueKey].filter(t => t.id !== trackId);
+  if (expandedTrackState.get(cueKey) === trackId) expandedTrackState.delete(cueKey);
+  if (manifest.chipGains?.[cueKey]?.[trackId]) delete manifest.chipGains[cueKey][trackId];
+  scheduleSave();
+  render();
+}
+
+function addToTrack(cueKey, trackId, key) {
+  const track = (manifest.cues[cueKey] ?? []).find(t => t.id === trackId);
+  if (!track || track.pool.includes(key)) return;
+  track.pool.push(key);
+  scheduleSave();
+  render();
+}
+
+function removeFromTrack(cueKey, trackId, key) {
+  const track = (manifest.cues[cueKey] ?? []).find(t => t.id === trackId);
+  if (!track) return;
+  track.pool = track.pool.filter(k => k !== key);
+  scheduleSave();
+  render();
+}
+
+// Convenience: add to first track, creating it if none exist
+function addToFirstTrack(cueKey, key) {
+  if (!manifest.cues[cueKey]?.length) addTrackToCue(cueKey);
+  addToTrack(cueKey, manifest.cues[cueKey][0].id, key);
+}
+
+function deleteAllUnused() {
+  const unused = Object.keys(manifest.candidates).filter(k => !inAnyPool(k));
+  if (!unused.length) { alert('No unused candidates.'); return; }
+  if (!confirm(`Delete ${unused.length} unused clip${unused.length > 1 ? 's' : ''}? You have 5 s to undo.\n\n${unused.join('\n')}`)) return;
+
+  const snapshots = unused.map(key => ({ key, candidate: manifest.candidates[key], loudness: loudnessCache[key] }));
+  for (const key of unused) {
+    delete manifest.candidates[key];
+    pendingKeys = pendingKeys.filter(k => k !== key);
+  }
+  scheduleSave();
+  render();
+
+  const timer = setTimeout(() => {
+    pendingDeletes.delete('__unused__');
+    Promise.all(unused.map(key => fetch(`${SM_API}/candidates/${key}`, { method: 'DELETE' })));
+  }, 5000);
+  pendingDeletes.set('__unused__', { timer, snapshots });
+
+  showToast(`Deleted ${unused.length} unused clip${unused.length > 1 ? 's' : ''}`, () => {
+    const entry = pendingDeletes.get('__unused__');
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    pendingDeletes.delete('__unused__');
+    for (const { key, candidate, loudness } of entry.snapshots) {
+      manifest.candidates[key] = candidate;
+      if (loudness !== undefined) loudnessCache[key] = loudness;
+    }
+    scheduleSave();
+    render();
+  });
+}
+
+function deleteCandidate(key) {
+  const assignedTo = Object.entries(manifest.cues ?? {})
+    .filter(([, tracks]) => tracks.some(t => t.pool.includes(key)))
+    .map(([cue]) => cue);
+  if (assignedTo.length) {
+    alert(`"${key}" is assigned to: ${assignedTo.join(', ')}.\nRemove it from those events first.`);
+    return;
+  }
+
+  const snapshot = { candidate: manifest.candidates[key], loudness: loudnessCache[key] };
+  delete manifest.candidates[key];
+  pendingKeys = pendingKeys.filter(k => k !== key);
+  scheduleSave();
+  render();
+
+  const timer = setTimeout(() => {
+    pendingDeletes.delete(key);
+    fetch(`${SM_API}/candidates/${key}`, { method: 'DELETE' });
+  }, 5000);
+  pendingDeletes.set(key, { timer, snapshot });
+
+  showToast(`Deleted "${key}"`, () => {
+    const entry = pendingDeletes.get(key);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    pendingDeletes.delete(key);
+    manifest.candidates[key] = entry.snapshot.candidate;
+    if (entry.snapshot.loudness !== undefined) loudnessCache[key] = entry.snapshot.loudness;
+    scheduleSave();
+    render();
+  });
+}
+
+// ── Inline editing ───────────────────────────────────────────────────────────
+
+function makeInlineEditable(el, onSave) {
+  el.addEventListener('dblclick', e => {
+    e.stopPropagation();
+    const current = el.textContent.trim();
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'inline-edit';
+    input.value = current;
+    input.style.width = Math.max(el.offsetWidth, 80) + 'px';
+    el.replaceWith(input);
+    input.focus();
+    input.select();
+
+    const commit = () => {
+      const val = input.value.trim();
+      el.textContent = val || current;
+      input.replaceWith(el);
+      if (val && val !== current) onSave(val);
+    };
+    input.addEventListener('blur', commit);
+    input.addEventListener('keydown', ke => {
+      if (ke.key === 'Enter') { ke.preventDefault(); input.blur(); }
+      if (ke.key === 'Escape') { el.textContent = current; input.replaceWith(el); }
+    });
+  });
+}
+
+// ── Rename candidate ──────────────────────────────────────────────────────────
+
+async function renameCandidate(oldKey, rawNew) {
+  const newKey = rawNew.toLowerCase()
+    .replace(/[^a-z0-9-]/g, '-').replace(/-{2,}/g, '-').replace(/^-|-$/g, '');
+  if (!newKey || newKey === oldKey) return;
+  if (manifest.candidates[newKey]) { alert(`"${newKey}" is already taken.`); return; }
+
+  const res = await fetch(`${SM_API}/candidates/${encodeURIComponent(oldKey)}/rename`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ newKey }),
+  }).catch(err => { alert('Rename failed: ' + err.message); return null; });
+  if (!res) return;
+  if (!res.ok) { alert((await res.json().catch(() => ({}))).error || 'Rename failed'); return; }
+
+  manifest.candidates[newKey] = manifest.candidates[oldKey];
+  delete manifest.candidates[oldKey];
+  // Update all cue tracks
+  for (const tracks of Object.values(manifest.cues ?? {})) {
+    for (const track of tracks) {
+      if (track.pool.includes(oldKey))
+        track.pool = track.pool.map(k => k === oldKey ? newKey : k);
+    }
+  }
+  // Update chipGains: { cueKey: { trackId: { key: gain } } }
+  for (const trackGains of Object.values(manifest.chipGains ?? {})) {
+    for (const keyGains of Object.values(trackGains)) {
+      if (typeof keyGains === 'object' && oldKey in keyGains) {
+        keyGains[newKey] = keyGains[oldKey];
+        delete keyGains[oldKey];
+      }
+    }
+  }
+  pendingKeys = pendingKeys.map(k => k === oldKey ? newKey : k);
+  if (loudnessCache[oldKey] !== undefined) {
+    loudnessCache[newKey] = loudnessCache[oldKey];
+    delete loudnessCache[oldKey];
+  }
+  scheduleSave();
+  render();
+}
+
+// ── Group management ─────────────────────────────────────────────────────────
+
+function addNewGroup() {
+  const key = 'group-' + Date.now();
+  manifest.eventGroups.push({ key, label: 'New Group', events: [] });
+  scheduleSave();
+  renderEvents();
+  // Auto-focus the new group's label
+  const headers = eventsPanel.querySelectorAll('.group-header');
+  const last = headers[headers.length - 1];
+  if (last) last.querySelector('.group-label')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+}
+
+function deleteGroup(groupKey) {
+  const group = manifest.eventGroups.find(g => g.key === groupKey);
+  if (!group || group.events.length > 0) return;
+  manifest.eventGroups = manifest.eventGroups.filter(g => g.key !== groupKey);
+  collapsedGroups.delete(groupKey);
+  scheduleSave();
+  renderEvents();
+}
+
+function moveEventToGroup(eventKey, targetGroupKey) {
+  for (const group of manifest.eventGroups) {
+    const idx = group.events.indexOf(eventKey);
+    if (idx !== -1) { group.events.splice(idx, 1); break; }
+  }
+  const target = manifest.eventGroups.find(g => g.key === targetGroupKey);
+  if (target && !target.events.includes(eventKey)) target.events.push(eventKey);
+  scheduleSave();
+  renderEvents();
+}
+
+function reorderEventInGroup(eventKey, groupKey, anchorKey, insertBefore) {
+  // Remove from wherever it currently lives
+  for (const group of manifest.eventGroups) {
+    const idx = group.events.indexOf(eventKey);
+    if (idx !== -1) { group.events.splice(idx, 1); break; }
+  }
+  const target = manifest.eventGroups.find(g => g.key === groupKey);
+  if (!target) return;
+  const anchorIdx = target.events.indexOf(anchorKey);
+  if (anchorIdx === -1) {
+    target.events.push(eventKey);
+  } else {
+    target.events.splice(insertBefore ? anchorIdx : anchorIdx + 1, 0, eventKey);
+  }
+  scheduleSave();
+  renderEvents();
+}
+
+// ── Locate candidate in events panel ─────────────────────────────────────────
+
+function locateCandidate(key) {
+  const usedIn = Object.entries(manifest.cues ?? {})
+    .filter(([, tracks]) => tracks.some(t => t.pool.includes(key)))
+    .map(([cue]) => cue);
+
+  eventsPanel.querySelectorAll('.event-slot.highlighted')
+    .forEach(s => s.classList.remove('highlighted'));
+
+  const slots = usedIn
+    .map(event => eventsPanel.querySelector(`.event-slot[data-event="${event}"]`))
+    .filter(Boolean);
+
+  slots.forEach(s => s.classList.add('highlighted'));
+  if (slots.length) slots[0].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  setTimeout(() => slots.forEach(s => s.classList.remove('highlighted')), 2500);
+
+  return usedIn;
+}
+
+// ── Generate ──────────────────────────────────────────────────────────────────
+
+async function generate() {
+  const variants = parseInt(activeTab === 'sfx'
+    ? document.getElementById('sfx-variants').value
+    : document.getElementById('tts-variants').value, 10) || 1;
+
+  const btn = document.getElementById('gen-btn');
+  btn.disabled = true;
+  btn.textContent = 'Generating…';
+
+  const body = activeTab === 'sfx'
+    ? { type: 'sfx',
+        prompt:   document.getElementById('sfx-prompt').value.trim(),
+        duration: parseFloat(document.getElementById('sfx-duration').value) || 3 }
+    : { type: 'tts',
+        text:  document.getElementById('tts-text').value.trim(),
+        voice: document.getElementById('tts-voice').value.trim() || undefined };
+
+  const results = await Promise.allSettled(
+    Array.from({ length: variants }, () =>
+      fetch(`${SM_API}/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }).then(res => res.json().then(data => { if (!res.ok) throw new Error(data.error); return data.key; }))
+    )
+  );
+
+  await loadManifest();
+  for (const r of results) {
+    if (r.status === 'fulfilled') pendingKeys.unshift(r.value);
+    else alert(`Generation failed: ${r.reason.message}`);
+  }
+  render();
+
+  btn.textContent = 'Generate';
+  validateGenBtn();
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+
+function render() {
+  renderPending();
+  renderCandidates();
+  renderEvents();
+}
+
+function renderPending() {
+  const active = pendingKeys.filter(k => manifest.candidates[k]);
+  if (!active.length) { pendingSection.innerHTML = ''; return; }
+
+  pendingSection.innerHTML = `<div class="pending-header">Just Generated</div>`;
+
+  for (const key of active) {
+    const c      = manifest.candidates[key] ?? {};
+    const detail = c.type === 'sfx' ? c.prompt : c.text ?? '';
+    const inferredEvent = (() => { const b = key.replace(/-\d+$/, ''); return getAllEventKeys().includes(b) ? b : ''; })();
+
+    const card = document.createElement('div');
+    card.className = 'pending-card';
+    card.innerHTML = `
+      <div class="pending-top">
+        <span class="pending-key">${key}</span>
+        <span class="pending-detail">${detail}</span>
+      </div>
+      <div class="pending-actions">
+        <button class="pend-btn play">▶ Play</button>
+        <button class="pend-btn keep">Keep</button>
+        <button class="pend-btn discard">Discard</button>
+        <div class="pend-apply">
+          <select class="pend-select">
+            <option value="">Add to cue…</option>
+            ${getAllEventKeys().map(e => `<option value="${e}"${e === inferredEvent ? ' selected' : ''}>${e}</option>`).join('')}
+          </select>
+          <button class="pend-add-btn">+ Add</button>
+        </div>
+      </div>`;
+
+    const playBtn = card.querySelector('.play');
+    playBtn.addEventListener('click', () => playCandidate(key, playBtn));
+
+    card.querySelector('.keep').addEventListener('click', () => {
+      pendingKeys = pendingKeys.filter(k => k !== key);
+      render();
+    });
+
+    card.querySelector('.discard').addEventListener('click', () => deleteCandidate(key));
+
+    card.querySelector('.pend-add-btn').addEventListener('click', () => {
+      const cue = card.querySelector('.pend-select').value;
+      if (!cue) return;
+      addToFirstTrack(cue, key);
+      pendingKeys = pendingKeys.filter(k => k !== key);
+      render();
+    });
+
+    pendingSection.appendChild(card);
+  }
+}
+
+function renderCandidates() {
+  const pendingSet = new Set(pendingKeys);
+  const lf   = candidateFilter.toLowerCase();
+  const keys = Object.keys(manifest.candidates).filter(k => {
+    if (pendingSet.has(k)) return false;
+    if (!lf) return true;
+    const c = manifest.candidates[k];
+    return [k, c.prompt ?? '', c.text ?? ''].join(' ').toLowerCase().includes(lf);
+  });
+
+  if (!keys.length) {
+    candidatesList.innerHTML = '<div style="color:#334;padding:14px;font-size:0.8rem">No candidates yet.</div>';
+    return;
+  }
+
+  candidatesList.innerHTML = '';
+  for (const key of keys) {
+    const c    = manifest.candidates[key];
+    const used = inAnyPool(key);
+    const typeLabel  = c.type === 'sfx' ? 'SFX' : c.type === 'tts' ? 'TTS' : 'IMP';
+    const detail     = c.type === 'sfx' ? (c.prompt ?? '') : c.type === 'tts' ? (c.text ?? '') : 'imported';
+    const gainLinear = c.gain ?? 1.0;
+    const gainDb     = Math.round(linearToDb(gainLinear) * 2) / 2; // snap to 0.5 dB steps
+
+    const card = document.createElement('div');
+    card.className = 'candidate-card' + (used ? ' in-pool' : '');
+    card.draggable = true;
+    card.innerHTML = `
+      <span class="card-type type-${c.type ?? 'imported'}">${typeLabel}</span>
+      <div class="card-info">
+        <div class="card-key" title="Double-click to rename">${key}</div>
+        <div class="card-detail">${detail}</div>
+        <div class="level-row">
+          <div class="level-bar-wrap">
+            <div class="level-bar"></div>
+            <div class="level-peak" style="display:none"></div>
+          </div>
+          <span class="level-label level-pending">…</span>
+        </div>
+        <div class="gain-row">
+          <span class="gain-row-label">gain</span>
+          <input type="range" class="gain-slider" min="-12" max="12" step="0.5" value="${gainDb}">
+          <span class="gain-val">${fmtDb(gainDb)}</span>
+        </div>
+      </div>
+      <div class="card-actions">
+        <button class="icon-btn locate-btn" title="Find where used">⊙</button>
+        <button class="icon-btn play-btn" title="Preview">▶</button>
+        <button class="icon-btn del" title="${used ? 'Remove from event pool first' : 'Delete'}" ${used ? 'disabled' : ''}>🗑</button>
+      </div>`;
+
+    const keyEl     = card.querySelector('.card-key');
+    const playBtn   = card.querySelector('.play-btn');
+    const locateBtn = card.querySelector('.locate-btn');
+
+    makeInlineEditable(keyEl, newKey => renameCandidate(key, newKey));
+    playBtn.addEventListener('click', e => { e.stopPropagation(); playCandidate(key, playBtn); });
+    locateBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      const found = locateCandidate(key);
+      if (!found.length) {
+        locateBtn.classList.add('not-used');
+        setTimeout(() => locateBtn.classList.remove('not-used'), 1500);
+      }
+    });
+    card.querySelector('.del').addEventListener('click', e => { e.stopPropagation(); deleteCandidate(key); });
+    const gainSlider = card.querySelector('.gain-slider');
+    const gainValEl  = card.querySelector('.gain-val');
+    gainSlider.addEventListener('input', () => {
+      const db = parseFloat(gainSlider.value);
+      gainValEl.textContent = fmtDb(db);
+      manifest.candidates[key].gain = dbToLinear(db);
+      scheduleSave();
+      applyLevelMeter(card, key);
+    });
+    gainSlider.addEventListener('mousedown', () => {
+      card.draggable = false;
+      const restore = () => { card.draggable = true; document.removeEventListener('mouseup', restore); };
+      document.addEventListener('mouseup', restore);
+    });
+
+    card.addEventListener('dragstart', e => {
+      e.dataTransfer.setData('text/plain', key);
+      e.dataTransfer.effectAllowed = 'copy';
+      card.classList.add('dragging');
+    });
+    card.addEventListener('dragend', () => card.classList.remove('dragging'));
+
+    candidatesList.appendChild(card);
+    applyLevelMeter(card, key);
+  }
+}
+
+function addSlotDragHandle(slot, eventKey) {
+  const handle = slot.querySelector('.drag-handle');
+  handle.addEventListener('dragstart', e => {
+    e.stopPropagation();
+    e.dataTransfer.setData('application/x-event-key', eventKey);
+    e.dataTransfer.effectAllowed = 'move';
+    slot.classList.add('event-dragging');
+  });
+  handle.addEventListener('dragend', () => slot.classList.remove('event-dragging'));
+}
+
+function makeCueSlot(cueKey, defaultDesc, isLooping) {
+  const vol         = manifest.volumes?.[cueKey] ?? 1.0;
+  const displayName = manifest.labels?.[cueKey]?.name ?? cueKey;
+  const displayDesc = manifest.labels?.[cueKey]?.desc ?? defaultDesc ?? '';
+
+  const slot = document.createElement('div');
+  slot.className = 'event-slot' + (isLooping ? ' event-slot--looping' : '');
+  slot.dataset.event = cueKey;
+  slot.innerHTML = `
+    <div class="slot-header">
+      <span class="drag-handle" draggable="true" title="Drag to move group">⠿</span>
+      <span class="slot-name" title="Double-click to rename">${displayName}</span>
+      <span class="slot-desc" title="Double-click to edit">${displayDesc}</span>
+      <button class="icon-btn cue-preview-btn" title="Preview cue — plays one random clip from each track simultaneously"> Cue</button>
+      <label class="slot-vol">
+        vol
+        <input type="range" min="0" max="1" step="0.05" value="${vol}">
+        <span class="slot-vol-val">${Math.round(vol * 100)}%</span>
+      </label>
+    </div>
+    <div class="slot-track-row"></div>
+    <div class="slot-behaviors"></div>
+    <div class="slot-track-expanded hidden"></div>`;
+
+  addSlotDragHandle(slot, cueKey);
+
+  makeInlineEditable(slot.querySelector('.slot-name'), newName => {
+    if (!manifest.labels[cueKey]) manifest.labels[cueKey] = {};
+    manifest.labels[cueKey].name = newName; scheduleSave();
+  });
+  makeInlineEditable(slot.querySelector('.slot-desc'), newDesc => {
+    if (!manifest.labels[cueKey]) manifest.labels[cueKey] = {};
+    manifest.labels[cueKey].desc = newDesc; scheduleSave();
+  });
+
+  const volInput = slot.querySelector('input[type=range]');
+  const volVal   = slot.querySelector('.slot-vol-val');
+  volInput.addEventListener('input', () => {
+    const v = parseFloat(volInput.value);
+    volVal.textContent = Math.round(v * 100) + '%';
+    manifest.volumes[cueKey] = v; scheduleSave();
+  });
+
+  // Cue preview button — plays all tracks simultaneously
+  const previewBtn = slot.querySelector('.cue-preview-btn');
+  // Re-sync playing state if this cue survived a re-render mid-playback
+  const runningPreview = cuePreviewState.get(cueKey);
+  if (runningPreview) {
+    runningPreview.btn = previewBtn;
+    previewBtn.classList.add('playing');
+  }
+  previewBtn.addEventListener('click', () => previewCue(cueKey, previewBtn));
+
+  // ── Behavior chips (Loop / Duck) ──────────────────────────────────────────
+  const behaviorsRow = slot.querySelector('.slot-behaviors');
+  const BEHAVIOR_DEFS = [
+    { key: 'loop', icon: '↺', label: 'Loop',  title: 'Play on repeat continuously' },
+    { key: 'duck', icon: '⬇', label: 'Duck',  title: 'Auto-fade while voice recognition is active' },
+  ];
+
+  function renderBehaviors() {
+    behaviorsRow.innerHTML = '';
+    const behaviors = manifest.behaviors?.[cueKey] ?? {};
+    for (const { key: bKey, icon, label, title } of BEHAVIOR_DEFS) {
+      const active = !!behaviors[bKey];
+      const chip = document.createElement('button');
+      chip.className = 'behavior-chip' + (active ? ' active' : '');
+      chip.title = title;
+      chip.textContent = `${icon} ${label}`;
+      chip.addEventListener('click', () => {
+        if (!manifest.behaviors)           manifest.behaviors           = {};
+        if (!manifest.behaviors[cueKey])   manifest.behaviors[cueKey]   = {};
+        manifest.behaviors[cueKey][bKey] = !manifest.behaviors[cueKey][bKey];
+        if (bKey === 'loop')
+          slot.classList.toggle('event-slot--looping', !!manifest.behaviors[cueKey].loop);
+        scheduleSave();
+        renderBehaviors();
+      });
+      behaviorsRow.appendChild(chip);
+    }
+  }
+
+  const trackRow      = slot.querySelector('.slot-track-row');
+  const expandedPanel = slot.querySelector('.slot-track-expanded');
+
+  // ── Inner render: badge row ────────────────────────────────────────────────
+  function renderBadges() {
+    trackRow.innerHTML = '';
+    const tracks = manifest.cues[cueKey] ?? [];
+    const openIds = expandedTrackState.get(cueKey) ?? new Set();
+
+    for (const track of tracks) {
+      const isOpen = openIds.has(track.id);
+      const badge = document.createElement('button');
+      badge.className = 'track-badge' + (isOpen ? ' active' : '');
+      badge.title = 'Click to expand/collapse · Double-click to rename';
+      badge.textContent = `${track.name} ×${track.pool.length}`;
+
+      badge.addEventListener('click', () => {
+        let ids = expandedTrackState.get(cueKey);
+        if (!ids) { ids = new Set(); expandedTrackState.set(cueKey, ids); }
+        if (ids.has(track.id)) {
+          ids.delete(track.id);
+          if (ids.size === 0) expandedTrackState.delete(cueKey);
+        } else {
+          ids.add(track.id);
+        }
+        renderBadges();
+        renderExpanded();
+      });
+
+      makeInlineEditable(badge, newName => {
+        track.name = newName.trim() || track.name;
+        scheduleSave(); renderBadges();
+      });
+
+      trackRow.appendChild(badge);
+    }
+
+    const addBtn = document.createElement('button');
+    addBtn.className = 'track-add-btn';
+    addBtn.textContent = '+ Track';
+    addBtn.addEventListener('click', () => {
+      const t = addTrackToCue(cueKey);
+      let ids = expandedTrackState.get(cueKey);
+      if (!ids) { ids = new Set(); expandedTrackState.set(cueKey, ids); }
+      ids.add(t.id);
+      renderBadges(); renderExpanded();
+    });
+    trackRow.appendChild(addBtn);
+  }
+
+  // ── Inner render: expanded pools for all open tracks ─────────────────────
+  function renderExpanded() {
+    const openIds = expandedTrackState.get(cueKey);
+    const tracks  = manifest.cues[cueKey] ?? [];
+
+    if (!openIds || openIds.size === 0) {
+      expandedPanel.classList.add('hidden');
+      expandedPanel.innerHTML = '';
+      return;
+    }
+    expandedPanel.classList.remove('hidden');
+    expandedPanel.innerHTML = '';
+
+    for (const track of tracks) {
+      if (!openIds.has(track.id)) continue;
+
+      const trackPanel = document.createElement('div');
+      trackPanel.className = 'expanded-track-panel';
+      trackPanel.dataset.trackId = track.id;
+
+      // Header: track label + collapse + remove buttons
+      const hdr = document.createElement('div');
+      hdr.className = 'expanded-track-header';
+      const lbl = document.createElement('span');
+      lbl.className = 'expanded-track-label';
+      lbl.textContent = track.name;
+      hdr.appendChild(lbl);
+      const collapseBtn = document.createElement('button');
+      collapseBtn.className = 'icon-btn';
+      collapseBtn.title = 'Collapse';
+      collapseBtn.textContent = '▲';
+      collapseBtn.addEventListener('click', () => {
+        openIds.delete(track.id);
+        if (openIds.size === 0) expandedTrackState.delete(cueKey);
+        renderBadges();
+        renderExpanded();
+      });
+      hdr.appendChild(collapseBtn);
+      const remBtn = document.createElement('button');
+      remBtn.className = 'icon-btn del';
+      remBtn.title = track.pool.length ? 'Remove all clips first' : 'Remove track';
+      remBtn.disabled = track.pool.length > 0;
+      remBtn.textContent = '✕';
+      remBtn.addEventListener('click', () => removeTrackFromCue(cueKey, track.id));
+      hdr.appendChild(remBtn);
+      trackPanel.appendChild(hdr);
+
+      // Pool chips
+      const poolDiv = document.createElement('div');
+      poolDiv.className = 'slot-pool';
+      if (track.pool.length) {
+        for (const key of track.pool) {
+          const c          = manifest.candidates[key] ?? {};
+          const detail     = c.type === 'tts' ? c.text : c.type === 'sfx' ? c.prompt : 'imported';
+          const cgLin      = manifest.chipGains?.[cueKey]?.[track.id]?.[key] ?? 1.0;
+          const cgDb       = Math.round(linearToDb(cgLin) * 2) / 2;
+
+          const chip = document.createElement('div');
+          chip.className = 'pool-chip';
+          chip.innerHTML = `
+            <div class="chip-main">
+              <button class="chip-play" title="Preview">▶</button>
+              <span title="${detail ?? ''}">${key}</span>
+              <button class="chip-remove" title="Remove">✕</button>
+            </div>
+            <div class="chip-gain-row">
+              <span class="chip-gain-label">chip</span>
+              <input type="range" class="chip-gain-slider" min="-12" max="12" step="0.5" value="${cgDb}">
+              <span class="chip-gain-val">${fmtDb(cgDb)}</span>
+            </div>`;
+
+          const pb = chip.querySelector('.chip-play');
+          pb.addEventListener('click', () => {
+            const cg = manifest.chipGains?.[cueKey]?.[track.id]?.[key] ?? 1.0;
+            playCandidate(key, pb, manifest.volumes?.[cueKey] ?? 1.0, cg);
+          });
+          chip.querySelector('.chip-remove').addEventListener('click', () =>
+            removeFromTrack(cueKey, track.id, key)
+          );
+          const cs = chip.querySelector('.chip-gain-slider');
+          const cv = chip.querySelector('.chip-gain-val');
+          cs.addEventListener('input', () => {
+            const db = parseFloat(cs.value);
+            cv.textContent = fmtDb(db);
+            if (!manifest.chipGains[cueKey])           manifest.chipGains[cueKey]           = {};
+            if (!manifest.chipGains[cueKey][track.id]) manifest.chipGains[cueKey][track.id] = {};
+            manifest.chipGains[cueKey][track.id][key] = dbToLinear(db);
+            scheduleSave();
+          });
+          poolDiv.appendChild(chip);
+        }
+      } else {
+        const empty = document.createElement('span');
+        empty.className = 'slot-empty';
+        empty.textContent = 'Drop a candidate here';
+        poolDiv.appendChild(empty);
+      }
+      trackPanel.appendChild(poolDiv);
+
+      // Drag-drop onto this track panel
+      trackPanel.addEventListener('dragover', e => {
+        if (e.dataTransfer.types.includes('application/x-event-key')) return;
+        e.preventDefault(); trackPanel.classList.add('drag-over');
+      });
+      trackPanel.addEventListener('dragleave', e => {
+        if (!trackPanel.contains(e.relatedTarget)) trackPanel.classList.remove('drag-over');
+      });
+      trackPanel.addEventListener('drop', e => {
+        if (e.dataTransfer.types.includes('application/x-event-key')) return;
+        e.preventDefault(); trackPanel.classList.remove('drag-over');
+        const key = e.dataTransfer.getData('text/plain');
+        if (key) addToTrack(cueKey, track.id, key);
+      });
+
+      expandedPanel.appendChild(trackPanel);
+    }
+  }
+
+  // Drag-drop on collapsed slot → go to first track (or create one)
+  slot.addEventListener('dragover', e => {
+    if (e.dataTransfer.types.includes('application/x-event-key')) return;
+    if (expandedTrackState.has(cueKey)) return; // expanded panels handle it
+    e.preventDefault(); slot.classList.add('drag-over');
+  });
+  slot.addEventListener('dragleave', e => {
+    if (!slot.contains(e.relatedTarget)) slot.classList.remove('drag-over');
+  });
+  slot.addEventListener('drop', e => {
+    if (e.dataTransfer.types.includes('application/x-event-key')) return;
+    slot.classList.remove('drag-over');
+    if (expandedTrackState.has(cueKey)) return;
+    e.preventDefault();
+    const key = e.dataTransfer.getData('text/plain');
+    if (key) addToFirstTrack(cueKey, key);
+  });
+
+  renderBadges();
+  renderBehaviors();
+  renderExpanded();
+  return slot;
+}
+
+function makeVolOnlySlot(event, defaultDesc) {
+  const vol         = manifest.volumes?.[event] ?? 1.0;
+  const displayName = manifest.labels?.[event]?.name ?? event;
+  const displayDesc = manifest.labels?.[event]?.desc ?? defaultDesc ?? '';
+
+  const slot = document.createElement('div');
+  slot.className = 'event-slot';
+  slot.dataset.event = event;
+  slot.innerHTML = `
+    <div class="slot-header">
+      <span class="drag-handle" draggable="true" title="Drag to move group">⠿</span>
+      <span class="slot-name" title="Double-click to rename">${displayName}</span>
+      <span class="slot-desc" title="Double-click to edit">${displayDesc}</span>
+      <label class="slot-vol">
+        vol
+        <input type="range" min="0" max="1" step="0.05" value="${vol}" data-event="${event}">
+        <span class="slot-vol-val">${Math.round(vol * 100)}%</span>
+      </label>
+    </div>`;
+
+  addSlotDragHandle(slot, event);
+
+  makeInlineEditable(slot.querySelector('.slot-name'), newName => {
+    if (!manifest.labels[event]) manifest.labels[event] = {};
+    manifest.labels[event].name = newName; scheduleSave();
+  });
+  makeInlineEditable(slot.querySelector('.slot-desc'), newDesc => {
+    if (!manifest.labels[event]) manifest.labels[event] = {};
+    manifest.labels[event].desc = newDesc; scheduleSave();
+  });
+
+  const volInput = slot.querySelector('input[type=range]');
+  const volVal   = slot.querySelector('.slot-vol-val');
+  volInput.addEventListener('input', () => {
+    const v = parseFloat(volInput.value);
+    volVal.textContent = Math.round(v * 100) + '%';
+    manifest.volumes[event] = v; scheduleSave();
+  });
+
+  return slot;
+}
+
+function renderGroup(group) {
+  const collapsed  = collapsedGroups.has(group.key);
+  const canDelete  = group.events.length === 0;
+  const label      = group.label;
+
+  // ── Header ──
+  const header = document.createElement('div');
+  header.className = 'group-header';
+  header.dataset.groupKey = group.key;
+
+  const toggle = document.createElement('button');
+  toggle.className = 'group-toggle';
+  toggle.textContent = collapsed ? '▶' : '▼';
+  toggle.title = collapsed ? 'Expand' : 'Collapse';
+  toggle.addEventListener('click', () => {
+    collapsedGroups.has(group.key) ? collapsedGroups.delete(group.key) : collapsedGroups.add(group.key);
+    localStorage.setItem('collapsedGroups', JSON.stringify([...collapsedGroups]));
+    renderEvents();
+  });
+
+  const labelEl = document.createElement('span');
+  labelEl.className = 'group-label';
+  labelEl.textContent = label;
+  makeInlineEditable(labelEl, newLabel => {
+    group.label = newLabel; scheduleSave();
+  });
+
+  const delBtn = document.createElement('button');
+  delBtn.className = 'icon-btn del group-del-btn';
+  delBtn.title = canDelete ? 'Delete group' : 'Move all events out first';
+  delBtn.disabled = !canDelete;
+  delBtn.textContent = '✕';
+  delBtn.addEventListener('click', () => deleteGroup(group.key));
+
+  header.appendChild(toggle);
+  header.appendChild(labelEl);
+  header.appendChild(delBtn);
+
+  // Header is a drop target for event drags (works when collapsed)
+  header.addEventListener('dragover', e => {
+    if (!e.dataTransfer.types.includes('application/x-event-key')) return;
+    e.preventDefault(); header.classList.add('drag-over-event');
+  });
+  header.addEventListener('dragleave', () => header.classList.remove('drag-over-event'));
+  header.addEventListener('drop', e => {
+    const evKey = e.dataTransfer.getData('application/x-event-key');
+    if (!evKey) return;
+    e.preventDefault(); header.classList.remove('drag-over-event');
+    moveEventToGroup(evKey, group.key);
+  });
+
+  eventsPanel.appendChild(header);
+  if (collapsed) return;
+
+  // ── Body ──
+  const body = document.createElement('div');
+  body.className = 'group-body';
+  body.dataset.groupKey = group.key;
+
+  body.addEventListener('dragover', e => {
+    if (!e.dataTransfer.types.includes('application/x-event-key')) return;
+    e.preventDefault(); body.classList.add('drag-over-event');
+  });
+  body.addEventListener('dragleave', e => {
+    if (!body.contains(e.relatedTarget)) body.classList.remove('drag-over-event');
+  });
+  body.addEventListener('drop', e => {
+    const evKey = e.dataTransfer.getData('application/x-event-key');
+    if (!evKey) return;
+    e.preventDefault(); body.classList.remove('drag-over-event');
+    moveEventToGroup(evKey, group.key);
+  });
+
+  for (const eventKey of group.events) {
+    const behavior  = manifest.behaviors?.[eventKey] ?? {};
+    const desc      = manifest.cueDescriptions?.[eventKey] ?? '';
+    const isLooping = !!(manifest.behaviors?.[eventKey]?.loop);
+    const slot      = behavior.volOnly
+      ? makeVolOnlySlot(eventKey, desc)
+      : makeCueSlot(eventKey, desc, isLooping);
+
+    // Reorder within (or across) groups by dropping onto a specific slot
+    slot.addEventListener('dragover', e => {
+      if (!e.dataTransfer.types.includes('application/x-event-key')) return;
+      e.preventDefault();
+      e.stopPropagation(); // prevent group-body from also highlighting
+      const { top, height } = slot.getBoundingClientRect();
+      const above = e.clientY < top + height / 2;
+      slot.classList.toggle('drop-above', above);
+      slot.classList.toggle('drop-below', !above);
+    });
+    slot.addEventListener('dragleave', e => {
+      if (!slot.contains(e.relatedTarget))
+        slot.classList.remove('drop-above', 'drop-below');
+    });
+    slot.addEventListener('drop', e => {
+      const draggedKey = e.dataTransfer.getData('application/x-event-key');
+      if (!draggedKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const { top, height } = slot.getBoundingClientRect();
+      const before = e.clientY < top + height / 2;
+      slot.classList.remove('drop-above', 'drop-below');
+      reorderEventInGroup(draggedKey, group.key, eventKey, before);
+    });
+
+    body.appendChild(slot);
+  }
+
+  if (!group.events.length) {
+    const empty = document.createElement('div');
+    empty.className = 'slot-empty';
+    empty.style.cssText = 'padding:10px 4px;font-size:0.7rem';
+    empty.textContent = 'Drag events here';
+    body.appendChild(empty);
+  }
+
+  eventsPanel.appendChild(body);
+}
+
+function renderEvents() {
+  eventsPanel.innerHTML = '';
+
+  const addBar = document.createElement('div');
+  addBar.className = 'add-group-bar';
+  const addBtn = document.createElement('button');
+  addBtn.className = 'add-group-btn';
+  addBtn.textContent = '+ New Group';
+  addBtn.addEventListener('click', addNewGroup);
+  addBar.appendChild(addBtn);
+  eventsPanel.appendChild(addBar);
+
+  for (const group of manifest.eventGroups) renderGroup(group);
+}
+
+// ── Generate form toggle ──────────────────────────────────────────────────────
+
+document.getElementById('gen-toggle').addEventListener('click', () => {
+  const form  = document.getElementById('gen-form');
+  const arrow = document.getElementById('gen-arrow');
+  const open  = form.classList.toggle('hidden');
+  arrow.classList.toggle('open', !open);
+});
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    activeTab = btn.dataset.tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+    document.getElementById('sfx-fields').classList.toggle('hidden', activeTab !== 'sfx');
+    document.getElementById('tts-fields').classList.toggle('hidden', activeTab !== 'tts');
+    validateGenBtn();
+  });
+});
+
+function validateGenBtn() {
+  let valid = false;
+  if (activeTab === 'sfx') {
+    const prompt   = document.getElementById('sfx-prompt').value.trim();
+    const duration = parseFloat(document.getElementById('sfx-duration').value);
+    const variants = parseInt(document.getElementById('sfx-variants').value, 10);
+    valid = prompt.length > 0 && duration > 0 && variants > 0;
+  } else {
+    const text     = document.getElementById('tts-text').value.trim();
+    const variants = parseInt(document.getElementById('tts-variants').value, 10);
+    valid = text.length > 0 && variants > 0;
+  }
+  document.getElementById('gen-btn').disabled = !valid;
+}
+
+['sfx-prompt', 'sfx-duration', 'sfx-variants'].forEach(id =>
+  document.getElementById(id).addEventListener('input', validateGenBtn)
+);
+['tts-text', 'tts-variants'].forEach(id =>
+  document.getElementById(id).addEventListener('input', validateGenBtn)
+);
+
+document.getElementById('gen-btn').addEventListener('click', generate);
+document.getElementById('delete-unused-btn').addEventListener('click', deleteAllUnused);
+
+document.getElementById('candidate-filter').addEventListener('input', e => {
+  candidateFilter = e.target.value.trim();
+  renderCandidates();
+});
+
+// ── Modals ───────────────────────────────────────────────────────────────────
+
+function openModal(id)  { document.getElementById(id).classList.remove('hidden'); }
+function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+document.getElementById('help-btn').addEventListener('click',  () => openModal('help-modal'));
+document.getElementById('about-btn').addEventListener('click', () => openModal('about-modal'));
+
+document.querySelectorAll('.modal-close').forEach(btn =>
+  btn.addEventListener('click', () => closeModal(btn.dataset.close))
+);
+document.querySelectorAll('.modal-backdrop').forEach(backdrop =>
+  backdrop.addEventListener('click', e => { if (e.target === backdrop) closeModal(backdrop.id); })
+);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape')
+    document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach(m => closeModal(m.id));
+  if (e.key === ' ' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+    e.preventDefault();
+    if (currentAudio && !currentAudio.ended) {
+      currentAudio.paused ? currentAudio.play().catch(() => {}) : currentAudio.pause();
+    }
+  }
+});
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+
+(async () => {
+  try {
+    await loadManifest();
+    render();
+  } catch {
+    setStatus('error', 'Failed to load');
+  }
+})();
+</script>
+</body>
+</html>

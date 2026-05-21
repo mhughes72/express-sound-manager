@@ -1,0 +1,11 @@
+{
+  "name": "express-sound-manager",
+  "version": "1.0.0",
+  "description": "Self-contained Express router for managing and serving game audio via ElevenLabs",
+  "main": "index.js",
+  "keywords": ["express", "audio", "sound-manager", "elevenlabs", "game-audio"],
+  "license": "MIT",
+  "peerDependencies": {
+    "express": ">=4.0.0"
+  }
+}
